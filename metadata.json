@@ -1,0 +1,6 @@
+{
+  "name": "TuiLog",
+  "description": "TUIデザインで140文字メモ・リンク・画像を管理できる個人用マイクロブログ＆Muse連携アプリ",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

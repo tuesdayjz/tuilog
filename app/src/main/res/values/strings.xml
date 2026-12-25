@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">TuiLog</string>
+    <string name="nav_feed">FEED</string>
+    <string name="nav_find">FIND</string>
+    <string name="nav_muse">MUSE</string>
+    <string name="nav_conf">CONF</string>
+    <string name="auth_sign_in_google">SIGN IN WITH GOOGLE</string>
+    <string name="action_new_post">NEW</string>
+    <string name="action_reply">REPLY</string>
+    <string name="action_star">STAR</string>
+    <string name="action_pin">PIN</string>
+    <string name="action_more">MENU</string>
+    <string name="action_close">CLOSE</string>
+    <string name="action_copy">COPY</string>
+    <string name="action_delete">DEL</string>
+    <string name="action_edit">EDIT</string>
+    <string name="action_cancel">CANCEL</string>
+    <string name="action_post">POST</string>
+    <string name="action_save">SAVE</string>
+    <string name="cd_app_logo">TuiLog logo</string>
+    <string name="cd_attached_image">Attached image</string>
+    <string name="cd_open_link">Open link</string>
+    <string name="cd_back">Back</string>
+</resources>

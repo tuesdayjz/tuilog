@@ -1,0 +1,223 @@
+{
+  "entities": {
+    "Post": {
+      "title": "Post",
+      "description": "A personal 140-character TUI microblog entry supporting links, images, hashtags, threads, pinning, starring, and Muse attribution.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "text": {
+          "type": "string",
+          "description": "Post text content (0-140 chars; at least 1 char required when no links or images are attached)."
+        },
+        "links": {
+          "type": "array",
+          "description": "Up to 4 attached web links as maps with url and label string fields."
+        },
+        "imageRefs": {
+          "type": "array",
+          "description": "Up to 2 image references: media:<mediaId> pointing to /users/{uid}/media/{mediaId} or https:// URLs."
+        },
+        "hashtags": {
+          "type": "array",
+          "description": "Up to 10 normalized lowercase hashtags without the leading #."
+        },
+        "parentId": {
+          "type": "string",
+          "description": "Optional parent post ID when replying inside a self-thread."
+        },
+        "rootId": {
+          "type": "string",
+          "description": "Optional thread root post ID for grouping replies."
+        },
+        "replyCount": {
+          "type": "integer",
+          "description": "Non-negative count of direct replies to this post."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["app", "muse", "share"],
+          "description": "Origin of the post."
+        },
+        "externalId": {
+          "type": "string",
+          "description": "Optional external identifier for deduplicating Muse Relay imports."
+        },
+        "starred": {
+          "type": "boolean",
+          "description": "Whether the post is bookmarked/starred."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the post is pinned to the top of the timeline."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "text",
+        "links",
+        "imageRefs",
+        "hashtags",
+        "replyCount",
+        "source",
+        "starred",
+        "pinned",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MediaItem": {
+      "title": "MediaItem",
+      "description": "Compressed image attachment stored in Firestore so images sync across devices without Firebase Storage.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/webp"],
+          "description": "Compressed image MIME type."
+        },
+        "dataBase64": {
+          "type": "string",
+          "description": "Base64-encoded compressed image bytes capped at 700,000 characters."
+        },
+        "width": {
+          "type": "integer",
+          "description": "Image width in pixels (1-2048)."
+        },
+        "height": {
+          "type": "integer",
+          "description": "Image height in pixels (1-2048)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "mimeType", "dataBase64", "width", "height", "createdAt"]
+    },
+    "MuseToken": {
+      "title": "MuseToken",
+      "description": "Scoped API token metadata for Muse integrations. Raw tokens are never stored; only a SHA-256 hash and masked prefix are persisted.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "label": {
+          "type": "string",
+          "description": "User-facing label for the token (1-60 chars)."
+        },
+        "tokenPrefix": {
+          "type": "string",
+          "description": "Short non-secret prefix shown in the UI (e.g., muse_9a3f...)."
+        },
+        "tokenHash": {
+          "type": "string",
+          "description": "64-character lowercase SHA-256 hex digest of the raw token."
+        },
+        "scopes": {
+          "type": "array",
+          "description": "Granted scope names (1-5 entries)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this token is currently active or revoked."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written via FieldValue.serverTimestamp()."
+        },
+        "lastUsedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional timestamp when the token was last used."
+        }
+      },
+      "required": ["userId", "label", "tokenPrefix", "tokenHash", "scopes", "active", "createdAt", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Synced TUI customization preferences and non-secret Muse relay URL.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "themeId": {
+          "type": "string",
+          "enum": ["amber", "green", "tokyo_night"],
+          "description": "Active TUI color theme."
+        },
+        "frameStyle": {
+          "type": "string",
+          "enum": ["single", "double", "rounded", "ascii"],
+          "description": "Active TUI border/frame style."
+        },
+        "fontSizePreset": {
+          "type": "string",
+          "enum": ["compact", "standard", "large"],
+          "description": "Active TUI font scale."
+        },
+        "museRelayUrl": {
+          "type": "string",
+          "description": "Optional HTTPS relay endpoint URL for pulling Muse JSON posts."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "themeId", "frameStyle", "fontSizePreset", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/posts/{postId}": {
+      "schema": { "$ref": "#/entities/Post" },
+      "description": "Owner-isolated personal microblog posts."
+    },
+    "/users/{userId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaItem" },
+      "description": "Owner-isolated compressed image attachments referenced by posts."
+    },
+    "/users/{userId}/muse_tokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/MuseToken" },
+      "description": "Owner-isolated hashed Muse API token metadata."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Owner-isolated synced TUI appearance preferences."
+    }
+  }
+}

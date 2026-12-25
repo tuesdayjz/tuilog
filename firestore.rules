@@ -1,0 +1,239 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidPost(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.text is string &&
+             data.text.size() <= 140 &&
+             data.links is list &&
+             data.links.size() <= 4 &&
+             (data.links.size() == 0 || (
+               data.links[0] is map &&
+               data.links[0].url is string &&
+               data.links[0].url.size() <= 500
+             )) &&
+             data.imageRefs is list &&
+             data.imageRefs.size() <= 2 &&
+             (data.imageRefs.size() == 0 || (
+               data.imageRefs[0] is string &&
+               data.imageRefs[0].size() <= 600
+             )) &&
+             data.hashtags is list &&
+             data.hashtags.size() <= 10 &&
+             (data.hashtags.size() == 0 || (
+               data.hashtags[0] is string &&
+               data.hashtags[0].size() >= 1 &&
+               data.hashtags[0].size() <= 40
+             )) &&
+             (data.text.size() >= 1 || data.links.size() > 0 || data.imageRefs.size() > 0) &&
+             (!('parentId' in data) || data.parentId == null || (data.parentId is string && data.parentId.size() <= 128)) &&
+             (!('rootId' in data) || data.rootId == null || (data.rootId is string && data.rootId.size() <= 128)) &&
+             (!('externalId' in data) || data.externalId == null || (data.externalId is string && data.externalId.size() <= 128)) &&
+             data.replyCount is int &&
+             data.replyCount >= 0 &&
+             data.source in ['app', 'muse', 'share'] &&
+             data.starred is bool &&
+             data.pinned is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidMediaItem(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.mimeType in ['image/jpeg', 'image/webp'] &&
+             data.dataBase64 is string &&
+             data.dataBase64.size() >= 1 &&
+             data.dataBase64.size() <= 700000 &&
+             data.width is int &&
+             data.width >= 1 &&
+             data.width <= 2048 &&
+             data.height is int &&
+             data.height >= 1 &&
+             data.height <= 2048 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidMuseToken(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.label is string &&
+             data.label.size() >= 1 &&
+             data.label.size() <= 60 &&
+             data.tokenPrefix is string &&
+             data.tokenPrefix.size() >= 4 &&
+             data.tokenPrefix.size() <= 24 &&
+             data.tokenHash is string &&
+             data.tokenHash.size() == 64 &&
+             data.tokenHash.matches('^[0-9a-f]{64}$') &&
+             data.scopes is list &&
+             data.scopes.size() >= 1 &&
+             data.scopes.size() <= 5 &&
+             (data.scopes[0] is string && data.scopes[0].size() <= 40) &&
+             data.active is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             (!('lastUsedAt' in data) || data.lastUsedAt == null || isValidTimestamp(data.lastUsedAt));
+    }
+
+    function isValidPreferences(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.themeId in ['amber', 'green', 'tokyo_night'] &&
+             data.frameStyle in ['single', 'double', 'rounded', 'ascii'] &&
+             data.fontSizePreset in ['compact', 'standard', 'large'] &&
+             (!('museRelayUrl' in data) || data.museRelayUrl == null || (
+               data.museRelayUrl is string &&
+               data.museRelayUrl.size() <= 500
+             )) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    // --- User-Scoped Subcollections ---
+    match /users/{userId}/posts/{postId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(postId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(postId) &&
+                       isValidPost(incoming(), userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'text', 'links', 'imageRefs', 'hashtags',
+                         'replyCount', 'source', 'starred', 'pinned', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'text', 'links', 'imageRefs', 'hashtags',
+                         'parentId', 'rootId', 'externalId', 'replyCount',
+                         'source', 'starred', 'pinned', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(postId) &&
+                       isValidPost(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['starred', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'text', 'links', 'imageRefs', 'hashtags', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(postId);
+    }
+
+    match /users/{userId}/media/{mediaId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(mediaId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(mediaId) &&
+                       isValidMediaItem(incoming(), userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'mimeType', 'dataBase64', 'width', 'height', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'mimeType', 'dataBase64', 'width', 'height', 'createdAt'
+                       ]) &&
+                       isValidTimestamp(incoming().createdAt);
+
+      allow delete: if isOwner(userId) && isValidId(mediaId);
+    }
+
+    match /users/{userId}/muse_tokens/{tokenId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(tokenId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(tokenId) &&
+                       isValidMuseToken(incoming(), userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'label', 'tokenPrefix', 'tokenHash', 'scopes', 'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'label', 'tokenPrefix', 'tokenHash', 'scopes', 'active', 'createdAt', 'updatedAt', 'lastUsedAt'
+                       ]) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(tokenId) &&
+                       isValidMuseToken(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().tokenHash == existing().tokenHash &&
+                       incoming().tokenPrefix == existing().tokenPrefix &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['label', 'active', 'lastUsedAt', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(tokenId);
+    }
+
+    match /users/{userId}/settings/{settingId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(settingId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(settingId) &&
+                       isValidPreferences(incoming(), userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'themeId', 'frameStyle', 'fontSizePreset', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'themeId', 'frameStyle', 'fontSizePreset', 'museRelayUrl', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(settingId) &&
+                       isValidPreferences(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'themeId', 'frameStyle', 'fontSizePreset', 'museRelayUrl', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(settingId);
+    }
+  }
+}
