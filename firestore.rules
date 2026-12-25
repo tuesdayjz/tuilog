@@ -15,6 +15,12 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAllowedMuseReader() {
+      return isSignedIn() &&
+             request.auth.token.email == 'moka010302@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -234,6 +240,13 @@ service cloud.firestore {
                        ]);
 
       allow delete: if isOwner(userId) && isValidId(settingId);
+    }
+
+    // --- Relay-Written Agent Posts (Read-only for verified owner) ---
+    match /muse_posts/{postId} {
+      allow list: if isAllowedMuseReader();
+      allow get: if isAllowedMuseReader() && isValidId(postId);
+      allow create, update, delete: if false;
     }
   }
 }

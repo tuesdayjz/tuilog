@@ -267,3 +267,62 @@ test("Owner can manage media, Muse tokens, and synced preferences with strict co
     })
   );
 });
+
+test("muse_posts is read-only for verified owner email and denied to everyone else", async () => {
+  const OWNER_EMAIL = "moka010302@gmail.com";
+  const now = new Date(Date.now() - 2000);
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("muse_posts/pama_1").set({
+      author: "pama",
+      externalId: "pama_1",
+      text: "hello from pama #test",
+      links: [{ url: "https://example.com", label: "ref" }],
+      imageUrls: [],
+      tags: ["test"],
+      createdAt: now,
+    });
+  });
+
+  // Unauthenticated cannot read or write
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("muse_posts").orderBy("createdAt", "desc").limit(100).get());
+  await assertFails(unauthDb.doc("muse_posts/pama_1").get());
+  await assertFails(unauthDb.doc("muse_posts/pama_2").set({ author: "pama", text: "hack" }));
+
+  // Other signed-in verified user cannot read or write
+  const otherDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "other@example.com",
+    email_verified: true,
+  }).firestore();
+  await assertFails(otherDb.collection("muse_posts").orderBy("createdAt", "desc").limit(100).get());
+  await assertFails(otherDb.doc("muse_posts/pama_1").get());
+  await assertFails(otherDb.doc("muse_posts/pama_1").delete());
+
+  // Unverified spoofed owner email must be denied (email spoofing test)
+  const spoofDb = testEnv.authenticatedContext("spoof_uid", {
+    email: OWNER_EMAIL,
+    email_verified: false,
+  }).firestore();
+  await assertFails(spoofDb.collection("muse_posts").orderBy("createdAt", "desc").limit(100).get());
+  await assertFails(spoofDb.doc("muse_posts/pama_1").get());
+
+  // Verified owner can list and get, matching Kotlin query, but cannot write/update/delete
+  const ownerDb = testEnv.authenticatedContext("owner_uid", {
+    email: OWNER_EMAIL,
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(ownerDb.collection("muse_posts").orderBy("createdAt", "desc").limit(100).get());
+  await assertSucceeds(ownerDb.doc("muse_posts/pama_1").get());
+  await assertFails(ownerDb.doc("muse_posts/pama_2").set({
+    author: "pama",
+    externalId: "pama_2",
+    text: "client write denied",
+    links: [],
+    imageUrls: [],
+    tags: [],
+    createdAt: now,
+  }));
+  await assertFails(ownerDb.doc("muse_posts/pama_1").update({ text: "tampered" }));
+  await assertFails(ownerDb.doc("muse_posts/pama_1").delete());
+});

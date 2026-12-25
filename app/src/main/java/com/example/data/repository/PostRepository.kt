@@ -67,6 +67,87 @@ class PostRepository(
         )
     }
 
+    fun observeMusePosts(userId: String): Flow<List<Post>> = flow {
+        require(userId.isNotBlank()) { "userId must not be blank" }
+        val path = "muse_posts"
+        emitAll(
+            db.collection(path)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(100)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.documents.mapNotNull { doc -> mapMuseDocument(doc) }
+                }
+                .catch { error ->
+                    val fsErr = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsErr == null && error is CancellationException) throw error
+                    val exceptionToLog = fsErr ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == userId) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    // Keep the user's own timeline working if muse_posts is denied for a non-owner account or temporarily unavailable.
+                    emit(emptyList())
+                }
+        )
+    }
+
+    private fun mapMuseDocument(doc: DocumentSnapshot): Post? {
+        return try {
+            val rawLinks = doc.get("links") as? List<*> ?: emptyList<Any>()
+            val links = rawLinks.mapNotNull { entry ->
+                when (entry) {
+                    is Map<*, *> -> {
+                        val url = (entry["url"] as? String)?.trim().orEmpty()
+                        val label = (entry["label"] as? String)?.trim().orEmpty()
+                        if (url.isNotEmpty()) PostLink(url = url, label = label) else null
+                    }
+                    is String -> {
+                        val url = entry.trim()
+                        if (url.isNotEmpty()) PostLink(url = url, label = "") else null
+                    }
+                    else -> null
+                }
+            }
+
+            val rawImageUrls = (doc.get("imageUrls") as? List<*>)
+                ?: (doc.get("imageRefs") as? List<*>)
+                ?: emptyList<Any>()
+            val imageRefs = rawImageUrls.mapNotNull { (it as? String)?.trim()?.takeIf(String::isNotEmpty) }
+
+            val rawTags = (doc.get("tags") as? List<*>)
+                ?: (doc.get("hashtags") as? List<*>)
+                ?: emptyList<Any>()
+            val hashtags = rawTags.mapNotNull {
+                (it as? String)?.trim()?.trimStart('#')?.lowercase()?.takeIf { t -> t.isNotEmpty() && t.length <= 40 }
+            }.distinct().take(10)
+
+            val extId = doc.getString("externalId")?.trim()?.takeIf { it.isNotEmpty() } ?: doc.id
+            val author = doc.getString("author")?.trim().orEmpty().ifBlank { "pama" }
+            val createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+
+            Post(
+                id = "muse_${doc.id}",
+                userId = "",
+                text = doc.getString("text").orEmpty(),
+                links = links,
+                imageRefs = imageRefs,
+                hashtags = hashtags,
+                externalId = extId,
+                replyCount = 0L,
+                source = PostSource.MUSE.wire,
+                starred = false,
+                pinned = false,
+                author = author,
+                createdAt = createdAt,
+                updatedAt = createdAt,
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun createPost(
         text: String,
         links: List<PostLink>,

@@ -191,37 +191,39 @@ fun ThreadDetailScreen(
             }
         }
 
-        // Bottom reply bar
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surface)
-                .border(1.dp, colors.border)
-                .padding(12.dp),
-        ) {
-            Button(
-                onClick = { onReply(rootPost) },
-                shape = MaterialTheme.shapes.small,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primary,
-                    contentColor = colors.onPrimary,
-                ),
+        // Bottom reply bar (only for user-owned writable posts)
+        if (!rootPost.isRemoteMuse) {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("thread_reply_button"),
+                    .background(colors.surface)
+                    .border(1.dp, colors.border)
+                    .padding(12.dp),
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Reply,
-                    contentDescription = null,
+                Button(
+                    onClick = { onReply(rootPost) },
+                    shape = MaterialTheme.shapes.small,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                    ),
                     modifier = Modifier
-                        .size(18.dp)
-                        .padding(end = 6.dp),
-                )
-                Text(
-                    text = "[ REPLY ]",
-                    style = MaterialTheme.typography.labelLarge,
-                )
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("thread_reply_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Reply,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .padding(end = 6.dp),
+                    )
+                    Text(
+                        text = "[ REPLY ]",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
         }
     }

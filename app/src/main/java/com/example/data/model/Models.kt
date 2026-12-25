@@ -51,11 +51,14 @@ data class Post(
     val source: String = PostSource.APP.wire,
     val starred: Boolean = false,
     val pinned: Boolean = false,
+    val author: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 ) {
     val parsedSource: PostSource get() = PostSource.fromWire(source)
     val isReply: Boolean get() = !parentId.isNullOrBlank()
+    val isPama: Boolean get() = author.equals("pama", ignoreCase = true)
+    val isRemoteMuse: Boolean get() = userId.isBlank() && source == PostSource.MUSE.wire
 }
 
 @Keep

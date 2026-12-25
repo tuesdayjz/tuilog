@@ -301,9 +301,9 @@ fun MuseConnectScreen(
             }
         }
 
-        // Relay pull sync
+        // Relay pull sync (optional fallback; timeline auto-subscribes to muse_posts)
         item(key = "relay_sync") {
-            TuiFrameBox(title = "relay", meta = "HTTPS") {
+            TuiFrameBox(title = "relay", meta = "optional") {
                 Column(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),

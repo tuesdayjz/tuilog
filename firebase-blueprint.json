@@ -200,6 +200,43 @@
         }
       },
       "required": ["userId", "themeId", "frameStyle", "fontSizePreset", "createdAt", "updatedAt"]
+    },
+    "MusePost": {
+      "title": "MusePost",
+      "description": "Agent-authored post written exclusively by the trusted Cloud Functions Relay (Admin SDK). Read-only for the verified owner account.",
+      "type": "object",
+      "properties": {
+        "author": {
+          "type": "string",
+          "description": "External agent author identifier (e.g., pama)."
+        },
+        "externalId": {
+          "type": "string",
+          "description": "Deduplication ID matching the document ID."
+        },
+        "text": {
+          "type": "string",
+          "description": "Post text content (0-140 chars)."
+        },
+        "links": {
+          "type": "array",
+          "description": "Up to 4 attached web links as maps with url and label fields."
+        },
+        "imageUrls": {
+          "type": "array",
+          "description": "Up to 2 HTTPS image URLs."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Up to 10 normalized lowercase hashtags without leading #."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written by Cloud Functions."
+        }
+      },
+      "required": ["author", "externalId", "text", "links", "imageUrls", "tags", "createdAt"]
     }
   },
   "firestore": {
@@ -218,6 +255,10 @@
     "/users/{userId}/settings/{settingId}": {
       "schema": { "$ref": "#/entities/UserPreferences" },
       "description": "Owner-isolated synced TUI appearance preferences."
+    },
+    "/muse_posts/{postId}": {
+      "schema": { "$ref": "#/entities/MusePost" },
+      "description": "Read-only agent posts written by Cloud Functions Relay and readable only by the verified owner email."
     }
   }
 }

@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
@@ -87,15 +89,15 @@ fun TuiPostCard(
     val uriHandler = LocalUriHandler.current
     var menuExpanded by remember { mutableStateOf(false) }
 
-    val sourceBadgeColor = when (post.parsedSource) {
-        PostSource.MUSE -> colors.secondary
-        PostSource.SHARE -> colors.accent
-        PostSource.APP -> colors.primary
+    val sourceBadgeColor = when {
+        post.isPama || post.parsedSource == PostSource.MUSE -> colors.secondary
+        post.parsedSource == PostSource.SHARE -> colors.accent
+        else -> colors.primary
     }
 
     val frameAccent = when {
         post.pinned -> colors.warn
-        post.parsedSource == PostSource.MUSE -> colors.secondary.copy(alpha = 0.75f)
+        post.isPama || post.parsedSource == PostSource.MUSE -> colors.secondary.copy(alpha = 0.75f)
         else -> null
     }
 
@@ -128,14 +130,27 @@ fun TuiPostCard(
                             .border(1.dp, sourceBadgeColor)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
-                        Text(
-                            text = post.parsedSource.badge,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = sourceBadgeColor,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (post.isPama) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = "pama",
+                                    tint = sourceBadgeColor,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                            }
+                            Text(
+                                text = if (post.isPama) "pama" else post.parsedSource.badge,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = sourceBadgeColor,
+                            )
+                        }
                     }
                     Text(
-                        text = "#${post.id.take(5)}",
+                        text = "#${(post.externalId ?: post.id).take(6)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.muted,
                     )
@@ -268,95 +283,121 @@ fun TuiPostCard(
             )
 
             // Action bar (48dp touch targets)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            if (post.isRemoteMuse) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "LIVE // READ-ONLY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.secondary.copy(alpha = 0.8f),
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
                     IconButton(
-                        onClick = onReply,
-                        modifier = Modifier.testTag("post_reply_${post.id}"),
+                        onClick = { onCopyText(post.text) },
+                        modifier = Modifier.testTag("post_copy_${post.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Reply,
-                            contentDescription = stringResource(R.string.action_reply),
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = stringResource(R.string.action_copy),
                             tint = colors.muted,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    if (showThreadHint && post.replyCount > 0L) {
-                        Text(
-                            text = "└── ${post.replyCount}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = colors.accent,
-                            modifier = Modifier.padding(end = 6.dp),
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onToggleStar,
-                        modifier = Modifier.testTag("post_star_${post.id}"),
-                    ) {
-                        Icon(
-                            imageVector = if (post.starred) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                            contentDescription = stringResource(R.string.action_star),
-                            tint = if (post.starred) colors.warn else colors.muted,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onTogglePin,
-                        modifier = Modifier.testTag("post_pin_${post.id}"),
-                    ) {
-                        Icon(
-                            imageVector = if (post.pinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
-                            contentDescription = stringResource(R.string.action_pin),
-                            tint = if (post.pinned) colors.primary else colors.muted,
                             modifier = Modifier.size(18.dp),
                         )
                     }
                 }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onReply,
+                            modifier = Modifier.testTag("post_reply_${post.id}"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Reply,
+                                contentDescription = stringResource(R.string.action_reply),
+                                tint = colors.muted,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        if (showThreadHint && post.replyCount > 0L) {
+                            Text(
+                                text = "└── ${post.replyCount}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.accent,
+                                modifier = Modifier.padding(end = 6.dp),
+                            )
+                        }
 
-                Box {
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.testTag("post_menu_${post.id}"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = stringResource(R.string.action_more),
-                            tint = colors.muted,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        IconButton(
+                            onClick = onToggleStar,
+                            modifier = Modifier.testTag("post_star_${post.id}"),
+                        ) {
+                            Icon(
+                                imageVector = if (post.starred) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                contentDescription = stringResource(R.string.action_star),
+                                tint = if (post.starred) colors.warn else colors.muted,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onTogglePin,
+                            modifier = Modifier.testTag("post_pin_${post.id}"),
+                        ) {
+                            Icon(
+                                imageVector = if (post.pinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
+                                contentDescription = stringResource(R.string.action_pin),
+                                tint = if (post.pinned) colors.primary else colors.muted,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        containerColor = colors.surfaceAlt,
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("> ${stringResource(R.string.action_edit)}", color = colors.text) },
-                            onClick = {
-                                menuExpanded = false
-                                onEdit()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("> ${stringResource(R.string.action_copy)}", color = colors.text) },
-                            onClick = {
-                                menuExpanded = false
-                                onCopyText(post.text)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("> ${stringResource(R.string.action_delete)}", color = colors.error) },
-                            onClick = {
-                                menuExpanded = false
-                                onDelete()
-                            },
-                        )
+
+                    Box {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.testTag("post_menu_${post.id}"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.action_more),
+                                tint = colors.muted,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            containerColor = colors.surfaceAlt,
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("> ${stringResource(R.string.action_edit)}", color = colors.text) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEdit()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("> ${stringResource(R.string.action_copy)}", color = colors.text) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onCopyText(post.text)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("> ${stringResource(R.string.action_delete)}", color = colors.error) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDelete()
+                                },
+                            )
+                        }
                     }
                 }
             }

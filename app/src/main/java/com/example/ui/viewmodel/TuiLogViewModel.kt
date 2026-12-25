@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -42,7 +43,12 @@ class TuiLogViewModel(
     private val preferencesRepository: PreferencesRepository,
 ) : ViewModel() {
 
-    val postsState: StateFlow<UiState<List<Post>>> = postRepository.observePosts(userId)
+    val postsState: StateFlow<UiState<List<Post>>> = combine(
+        postRepository.observePosts(userId),
+        postRepository.observeMusePosts(userId),
+    ) { ownPosts, musePosts ->
+        mergeAndDedupePosts(ownPosts, musePosts)
+    }
         .map<List<Post>, UiState<List<Post>>> { UiState.Success(it) }
         .catch { error ->
             val fsErr = generateSequence(error) { it.cause }
@@ -57,6 +63,41 @@ class TuiLogViewModel(
             started = SharingStarted.WhileSubscribed(5000L),
             initialValue = UiState.Loading,
         )
+
+    private fun mergeAndDedupePosts(ownPosts: List<Post>, musePosts: List<Post>): List<Post> {
+        val museByExtId = musePosts
+            .mapNotNull { post ->
+                post.externalId?.trim()?.takeIf(String::isNotEmpty)?.let { it to post }
+            }
+            .toMap()
+
+        val seenExternalIds = mutableSetOf<String>()
+        val merged = mutableListOf<Post>()
+
+        for (post in ownPosts) {
+            val ext = post.externalId?.trim()?.takeIf(String::isNotEmpty)
+            if (ext == null || seenExternalIds.add(ext)) {
+                val matchingMuse = ext?.let { museByExtId[it] }
+                val enriched = if (post.author.isBlank() && matchingMuse != null && matchingMuse.author.isNotBlank()) {
+                    post.copy(author = matchingMuse.author)
+                } else {
+                    post
+                }
+                merged.add(enriched)
+            }
+        }
+        for (post in musePosts) {
+            val ext = post.externalId?.trim()?.takeIf(String::isNotEmpty)
+            if (ext == null || seenExternalIds.add(ext)) {
+                merged.add(post)
+            }
+        }
+
+        return merged.sortedWith(
+            compareByDescending<Post> { it.createdAt?.seconds ?: 0L }
+                .thenByDescending { it.createdAt?.nanoseconds ?: 0 }
+        )
+    }
 
     val tokensState: StateFlow<UiState<List<MuseToken>>> = museRepository.observeTokens(userId)
         .map<List<MuseToken>, UiState<List<MuseToken>>> { UiState.Success(it) }
@@ -228,6 +269,7 @@ class TuiLogViewModel(
     }
 
     fun toggleStar(post: Post) {
+        if (post.isRemoteMuse) return
         viewModelScope.launch {
             postRepository.setStarred(post.id, !post.starred).fold(
                 onSuccess = {
@@ -241,6 +283,7 @@ class TuiLogViewModel(
     }
 
     fun togglePin(post: Post) {
+        if (post.isRemoteMuse) return
         viewModelScope.launch {
             postRepository.setPinned(post.id, !post.pinned).fold(
                 onSuccess = {
@@ -254,6 +297,7 @@ class TuiLogViewModel(
     }
 
     fun deletePost(post: Post, onDeleted: () -> Unit = {}) {
+        if (post.isRemoteMuse) return
         viewModelScope.launch {
             postRepository.deletePost(post).fold(
                 onSuccess = {
